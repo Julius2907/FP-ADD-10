@@ -1,148 +1,239 @@
 ---
-title: "(PAKE) FP ADD 10"
-output: html_document
+title: "Final Project Analitika Data dan Deskriptif - Kelompok 10"
+subtitle: "Analisis Eksploratif, Pembersihan Data, Statistik Deskriptif, dan Deteksi Outlier Dataset Spotify"
+output:
+  html_document:
+    toc: true
+    toc_depth: 3
 ---
 
+# 1. Eksplorasi Data Awal
 
-```{r}
-spotify <- read.csv("spotify.csv",
-                    encoding = "latin1",
-                    na.strings = c("", " ", "NA"),
-                    stringsAsFactors = FALSE)
+## 1.1 Impor Dataset
+
+Chunk ini membaca dataset mentah `spotify.csv` dengan encoding `latin1` serta mengubah sel kosong (`""`, `" "`, `"NA"`) menjadi `NA`.
+
+```{r impor-data}
+# Memuat dataset mentah Spotify ke dalam data frame
+spotify <- read.csv(
+  "spotify.csv",
+  encoding = "latin1",
+  na.strings = c("", " ", "NA"),
+  stringsAsFactors = FALSE
+)
 ```
 
+## 1.2 Inspeksi Struktur dan Dimensi Data
 
-# eksplorasi
-```{r}
-dim(spotify)        # 953 baris, 24 kolom
-str(spotify)
-head(spotify)
+Chunk ini memeriksa ukuran dataset (jumlah baris dan kolom), tipe data masing-masing variabel, serta menampilkan 6 baris pertama sebagai pratinjau.
+
+```{r eksplorasi-struktur}
+dim(spotify)   # 953 baris, 24 kolom
+str(spotify)   # Struktur dan tipe data tiap kolom
+head(spotify)  # 6 baris pertama dataset
 ```
-# Ringkasan Data
-```{r}
+
+## 1.3 Ringkasan Statistik Awal
+
+Chunk ini menampilkan ringkasan statistik dasar seluruh kolom sebelum dilakukan pembersihan data.
+
+```{r ringkasan-awal}
+# Melihat sebaran awal nilai min, kuartil, median, mean, dan panjang karakter
 summary(spotify)
 ```
-# Perbaikan tipe data
-```{r}
+
+---
+
+# 2. Data Cleaning (Pembersihan Data)
+
+## 2.1 Perbaikan Tipe Data
+
+Chunk ini membersihkan tanda koma pemisah ribuan dan mengonversi kolom `streams`, `in_deezer_playlists`, serta `in_shazam_charts` dari karakter menjadi numerik.
+
+```{r perbaikan-tipe-data}
 kolom_angka <- c("streams", "in_deezer_playlists", "in_shazam_charts")
 
+# Menghapus koma lalu mengonversi menjadi numerik
 for (k in kolom_angka) {
   spotify[[k]] <- suppressWarnings(as.numeric(gsub(",", "", spotify[[k]])))
 }
 
+# Memastikan ketiga kolom sudah bertipe numerik
 str(spotify[, kolom_angka])
 ```
-# Cek missing value
-```{r}
+
+## 2.2 Pengecekan Missing Value
+
+Chunk ini menghitung jumlah nilai hilang (`NA`) pada setiap kolom setelah perbaikan tipe data.
+
+```{r cek-missing-value}
+# Menghitung total NA per kolom
 colSums(is.na(spotify))
 ```
-# Penanganan missing value
-```{r}
+
+## 2.3 Penanganan Missing Value
+
+Chunk ini mengisi nilai `NA` pada kolom kategorik `key` dengan label `"Unknown"` dan memverifikasi ulang sisa `NA` di dataset.
+
+```{r penanganan-missing-value}
+# Mengisi nilai key yang kosong dengan "Unknown"
 spotify$key[is.na(spotify$key)] <- "Unknown"
 
-colSums(is.na(spotify))
 # Hasil yang diharapkan: streams = 1, in_shazam_charts = 50, lainnya 0
+colSums(is.na(spotify))
 table(spotify$key)   # "Unknown" = 95
 ```
-#Cek duplikat sama persis di semua baris
 
-```{r}
+## 2.4 Pengecekan Data Duplikat
+
+Chunk ini memeriksa apakah terdapat baris yang identik di seluruh kolom maupun duplikat berdasarkan pasangan `track_name` dan `artist.s._name`.
+
+```{r cek-duplikat}
+# Cek baris yang identik penuh di semua kolom
 sum(duplicated(spotify))   # 0 (tidak ada baris yang identik penuh)
 
+# Cek duplikat berdasarkan judul lagu dan nama artis
 kunci   <- c("track_name", "artist.s._name")
 dup_idx <- duplicated(spotify[, kunci]) | duplicated(spotify[, kunci], fromLast = TRUE)
 spotify[dup_idx, c(kunci, "streams", "bpm", "key", "mode", "in_spotify_playlists")]
 ```
-# Hapus duplikat
-```{r}
+
+## 2.5 Penghapusan Data Duplikat
+
+Chunk ini menghapus entri duplikat pada lagu `"About Damn Time"` dan `"SNAP"` dengan mempertahankan baris yang memiliki jumlah `in_spotify_playlists` paling banyak.
+
+```{r hapus-duplikat}
 judul_dup <- c("About Damn Time", "SNAP")
 
 # Penanda urutan baris asli supaya urutan data tidak berubah
 spotify$baris <- seq_len(nrow(spotify))
 
-kandidat <- spotify[spotify$track_name %in% judul_dup, ]
-kandidat <- kandidat[order(kandidat$track_name, -kandidat$in_spotify_playlists), ]
+# Urutkan kandidat dari in_spotify_playlists terbesar, lalu ambil indeks duplikatnya
+kandidat    <- spotify[spotify$track_name %in% judul_dup, ]
+kandidat    <- kandidat[order(kandidat$track_name, -kandidat$in_spotify_playlists), ]
 hapus_baris <- kandidat$baris[duplicated(kandidat[, kunci])]
 
+# Hapus baris duplikat dan bersihkan kolom penanda sementara
 spotify <- spotify[!(spotify$baris %in% hapus_baris), ]
 spotify$baris <- NULL
 
 nrow(spotify)   # 951 baris (953 - 2)
 ```
-# Validasi akhir
-```{r}
+
+## 2.6 Validasi Akhir dan Penyimpanan Data Bersih
+
+Chunk ini memvalidasi kembali dimensi, sisa `NA`, distribusi `key`, dan struktur dataset setelah pembersihan.
+
+```{r validasi-akhir}
 dim(spotify)                 # 951 baris, 24 kolom
 colSums(is.na(spotify))      # streams = 1, in_shazam_charts = 50, lainnya 0
 table(spotify$key)           # "Unknown" = 94 (1 baris SNAP yang key-nya kosong ikut terhapus sebagai duplikat)
 str(spotify)
 ```
-# Simpan hasil
-```{r}
-write.csv(spotify, "spotify_clean.csv",
-          row.names = FALSE, na = "", fileEncoding = "UTF-8")
+
+Chunk ini mengekspor dataset yang sudah bersih ke file `spotify_clean.csv` dengan encoding UTF-8.
+
+```{r simpan-data-bersih}
+# Simpan hasil data bersih tanpa nomor baris dan dengan NA sebagai string kosong
+write.csv(
+  spotify,
+  "spotify_clean.csv",
+  row.names = FALSE,
+  na = "",
+  fileEncoding = "UTF-8"
+)
 ```
 
-===================================================================================================
-# Descriptive Analysis
+---
 
-## 3.1 Kelompok variabel
+# 3. Descriptive Analysis (Analisis Deskriptif)
+
+## 3.1 Pengelompokan Variabel
+
 Variabel numerik dipisahkan karena diringkas dengan cara berbeda dari kategori. Kolom tanggal rilis diperlakukan sebagai penanda waktu.
 
-```{r}
-var_numerik <- c("artist_count", "streams",
-                 "in_spotify_playlists", "in_spotify_charts",
-                 "in_apple_playlists", "in_apple_charts",
-                 "in_deezer_playlists", "in_deezer_charts",
-                 "in_shazam_charts", "bpm",
-                 "danceability_.", "valence_.", "energy_.", "acousticness_.",
-                 "instrumentalness_.", "liveness_.", "speechiness_.")
+Chunk ini mendefinisikan daftar 17 variabel numerik yang akan dihitung statistik deskriptif dan deteksi outlier-nya.
+
+```{r kelompok-variabel}
+# Daftar kolom numerik (popularitas, chart/playlist, tempo, dan fitur audio)
+var_numerik <- c(
+  "artist_count", "streams",
+  "in_spotify_playlists", "in_spotify_charts",
+  "in_apple_playlists", "in_apple_charts",
+  "in_deezer_playlists", "in_deezer_charts",
+  "in_shazam_charts", "bpm",
+  "danceability_.", "valence_.", "energy_.", "acousticness_.",
+  "instrumentalness_.", "liveness_.", "speechiness_."
+)
 ```
 
-## 3.2 Statistik deskriptif
-Mean, median, dan modus untuk pemusatan; range, varians, dan SD untuk penyebaran. `na.rm = TRUE` mengabaikan NA, dan `modus()` dibuat sendiri karena R tidak menyediakannya.
+## 3.2 Statistik Deskriptif
 
-```{r}
+Mean, median, dan modus digunakan untuk ukuran pemusatan; range, varians, dan SD untuk ukuran penyebaran. `na.rm = TRUE` mengabaikan `NA`, dan `modus()` dibuat sendiri karena R tidak menyediakannya secara bawaan.
+
+Chunk ini mendefinisikan fungsi `modus()` dan `ringkas()`, lalu menghitung ringkasan statistik lengkap untuk seluruh variabel numerik.
+
+```{r statistik-deskriptif}
+# Fungsi untuk mencari modus (jika seri, diambil nilai yang muncul pertama)
 modus <- function(x) {
   x <- x[!is.na(x)]
   nilai <- unique(x)
-  nilai[which.max(tabulate(match(x, nilai)))]   # jika seri, diambil yang muncul pertama
+  nilai[which.max(tabulate(match(x, nilai)))]
 }
 
+# Fungsi ringkasan ukuran pemusatan dan penyebaran
 ringkas <- function(x) {
-  c(n        = sum(!is.na(x)),
-    mean     = mean(x, na.rm = TRUE),
-    median   = median(x, na.rm = TRUE),
-    modus    = modus(x),
-    min      = min(x, na.rm = TRUE),
-    max      = max(x, na.rm = TRUE),
-    range    = diff(range(x, na.rm = TRUE)),
-    varians  = var(x, na.rm = TRUE),
-    sd       = sd(x, na.rm = TRUE))
+  c(
+    n       = sum(!is.na(x)),
+    mean    = mean(x, na.rm = TRUE),
+    median  = median(x, na.rm = TRUE),
+    modus   = modus(x),
+    min     = min(x, na.rm = TRUE),
+    max     = max(x, na.rm = TRUE),
+    range   = diff(range(x, na.rm = TRUE)),
+    varians = var(x, na.rm = TRUE),
+    sd      = sd(x, na.rm = TRUE)
+  )
 }
 
+# Terapkan fungsi ringkas ke seluruh variabel numerik dan rapikan format angka
 statistik <- t(sapply(spotify[, var_numerik], ringkas))
 format(round(as.data.frame(statistik), 2), big.mark = ",", scientific = FALSE)
 ```
 
-```{r}
+Chunk ini menampilkan ringkasan kuartil (`summary()`) serta nilai *Interquartile Range* (`IQR`) untuk melihat penyebaran bagian tengah data.
+
+```{r ringkasan-iqr}
 summary(spotify[, var_numerik])
 sapply(spotify[, var_numerik], IQR, na.rm = TRUE)
 ```
 
 Mean `streams` (513,7 juta) jauh di atas median (289,2 juta), sehingga sebarannya miring ke kanan. Modus `streams` tidak perlu ditafsirkan karena nilainya hampir selalu unik.
 
-## 3.3 Distribusi numerik
-Histogram menunjukkan bentuk sebaran (merah: mean, biru: median).
+## 3.3 Distribusi Variabel Numerik
 
-```{r, fig.width=10, fig.height=7}
-var_plot <- c("streams", "in_spotify_playlists", "bpm",
-              "danceability_.", "valence_.", "energy_.",
-              "acousticness_.", "liveness_.", "speechiness_.")
+Histogram menunjukkan bentuk sebaran masing-masing variabel (garis merah: mean, garis biru putus-putus: median).
 
+Chunk ini membuat visualisasi grid 3×3 histogram untuk 9 variabel numerik utama guna melihat kemencengan (*skewness*) distribusinya.
+
+```{r plot-distribusi-numerik, fig.width=10, fig.height=7}
+var_plot <- c(
+  "streams", "in_spotify_playlists", "bpm",
+  "danceability_.", "valence_.", "energy_.",
+  "acousticness_.", "liveness_.", "speechiness_."
+)
+
+# Simpan pengaturan layout grafik awal lalu buat grid 3x3
 op <- par(mfrow = c(3, 3), mar = c(4, 4, 3, 1))
 for (v in var_plot) {
-  hist(spotify[[v]], main = paste("Distribusi", v), xlab = v,
-       ylab = "Frekuensi", col = "grey80", border = "white")
+  hist(
+    spotify[[v]],
+    main = paste("Distribusi", v),
+    xlab = v,
+    ylab = "Frekuensi",
+    col = "grey80",
+    border = "white"
+  )
   abline(v = mean(spotify[[v]], na.rm = TRUE), col = "red", lwd = 2)
   abline(v = median(spotify[[v]], na.rm = TRUE), col = "blue", lwd = 2, lty = 2)
 }
@@ -151,17 +242,23 @@ par(op)
 
 `streams`, playlist, `acousticness_.`, `liveness_.`, dan `speechiness_.` miring ke kanan. `valence_.` hampir simetris.
 
-## 3.4 Distribusi kategorik
+## 3.4 Distribusi Variabel Kategorik
+
 Frekuensi absolut, relatif, dan kumulatif digabung dalam satu fungsi.
 
-```{r}
+Chunk ini membuat fungsi `tabel_frekuensi()` dan menampilkan tabel distribusi frekuensi untuk `key`, `mode`, `artist_count`, dan `released_month`.
+
+```{r tabel-frekuensi-kategorik}
+# Fungsi tabel frekuensi absolut, relatif (%), kumulatif, dan kumulatif (%)
 tabel_frekuensi <- function(x) {
   f <- table(x)
-  data.frame(kategori          = names(f),
-             absolut           = as.vector(f),
-             relatif_persen    = round(as.vector(prop.table(f)) * 100, 2),
-             kumulatif         = cumsum(as.vector(f)),
-             kumulatif_persen  = round(cumsum(as.vector(prop.table(f))) * 100, 2))
+  data.frame(
+    kategori         = names(f),
+    absolut          = as.vector(f),
+    relatif_persen   = round(as.vector(prop.table(f)) * 100, 2),
+    kumulatif        = cumsum(as.vector(f)),
+    kumulatif_persen = round(cumsum(as.vector(prop.table(f))) * 100, 2)
+  )
 }
 
 tabel_frekuensi(spotify$key)
@@ -170,46 +267,94 @@ tabel_frekuensi(spotify$artist_count)
 tabel_frekuensi(spotify$released_month)
 ```
 
-```{r, fig.width=10, fig.height=8}
+Chunk ini memvisualisasikan distribusi variabel kategorik (`key`, `mode`, `artist_count`, dan `released_month`) menggunakan barplot dan pie chart dalam grid 2×2.
+
+```{r plot-distribusi-kategorik, fig.width=10, fig.height=8}
 op <- par(mfrow = c(2, 2), mar = c(5, 4, 3, 1))
 
-barplot(sort(table(spotify$key), decreasing = TRUE), las = 2,
-        main = "Jumlah lagu per key", ylab = "Frekuensi", col = "steelblue")
+# Barplot frekuensi key musik (diurutkan terbanyak)
+barplot(
+  sort(table(spotify$key), decreasing = TRUE),
+  las = 2,
+  main = "Jumlah lagu per key",
+  ylab = "Frekuensi",
+  col = "steelblue"
+)
 
+# Pie chart proporsi mode (Major vs Minor)
 f_mode <- table(spotify$mode)
-pie(f_mode, main = "Proporsi mode",
-    labels = paste0(names(f_mode), " (", round(prop.table(f_mode) * 100, 1), "%)"),
-    col = c("steelblue", "grey80"))
+pie(
+  f_mode,
+  main = "Proporsi mode",
+  labels = paste0(names(f_mode), " (", round(prop.table(f_mode) * 100, 1), "%)"),
+  col = c("steelblue", "grey80")
+)
 
-barplot(table(spotify$artist_count), main = "Jumlah artis per lagu",
-        xlab = "Jumlah artis", ylab = "Frekuensi", col = "steelblue")
+# Barplot jumlah artis per lagu
+barplot(
+  table(spotify$artist_count),
+  main = "Jumlah artis per lagu",
+  xlab = "Jumlah artis",
+  ylab = "Frekuensi",
+  col = "steelblue"
+)
 
-barplot(table(factor(spotify$released_month, levels = 1:12, labels = month.abb)),
-        las = 2, main = "Bulan rilis", ylab = "Frekuensi", col = "steelblue")
+# Barplot bulan rilis (Januari - Desember)
+barplot(
+  table(factor(spotify$released_month, levels = 1:12, labels = month.abb)),
+  las = 2,
+  main = "Bulan rilis",
+  ylab = "Frekuensi",
+  col = "steelblue"
+)
 
 par(op)
 ```
 
-```{r}
-periode <- cut(spotify$released_year,
-               breaks = c(-Inf, 1999, 2009, 2019, 2021, 2022, 2023),
-               labels = c("<2000", "2000-2009", "2010-2019", "2020-2021", "2022", "2023"))
+Chunk ini mengelompokkan tahun rilis (`released_year`) ke dalam 6 periode waktu, lalu menampilkan tabel frekuensi dan barplot jumlah lagu per periode.
+
+```{r distribusi-periode-rilis}
+# Mengelompokkan tahun rilis menjadi interval periode
+periode <- cut(
+  spotify$released_year,
+  breaks = c(-Inf, 1999, 2009, 2019, 2021, 2022, 2023),
+  labels = c("<2000", "2000-2009", "2010-2019", "2020-2021", "2022", "2023")
+)
 
 tabel_frekuensi(periode)
-barplot(table(periode), main = "Jumlah lagu per periode rilis",
-        ylab = "Frekuensi", col = "steelblue")
+barplot(
+  table(periode),
+  main = "Jumlah lagu per periode rilis",
+  ylab = "Frekuensi",
+  col = "steelblue"
+)
 ```
 
 Key terbanyak C# (12,62%), mode Major 57,73%, lagu satu artis 61,51%, dan rilisan 2022 42,06%.
 
-## 3.5 Pola awal
-`aggregate()` merangkum streams per kelompok, seperti PivotTable.
+## 3.5 Pola Awal dan Top 10 Lagu
 
-```{r}
+`aggregate()` merangkum `streams` per kelompok, menyerupai PivotTable.
+
+Chunk ini membuat fungsi `agregasi()` untuk menghitung jumlah lagu, total, rata-rata, median, minimum, dan maksimum `streams` menurut `mode`, `artist_count`, dan `released_month`.
+
+```{r agregasi-streams}
+# Fungsi agregasi ringkasan streams berdasarkan variabel pengelompok
 agregasi <- function(rumus) {
-  aggregate(rumus, data = spotify,
-            FUN = function(x) c(count = length(x), sum = sum(x), avg = mean(x),
-                                median = median(x), min = min(x), max = max(x)))
+  aggregate(
+    rumus,
+    data = spotify,
+    FUN = function(x) {
+      c(
+        count  = length(x),
+        sum    = sum(x),
+        avg    = mean(x),
+        median = median(x),
+        min    = min(x),
+        max    = max(x)
+      )
+    }
+  )
 }
 
 agregasi(streams ~ mode)
@@ -217,42 +362,69 @@ agregasi(streams ~ artist_count)
 agregasi(streams ~ released_month)
 ```
 
-```{r}
-top10 <- head(spotify[order(spotify$streams, decreasing = TRUE),
-                      c("track_name", "artist.s._name", "released_year", "streams")], 10)
+Chunk ini mengurutkan data berdasarkan `streams` terbesar dan menampilkan 10 lagu dengan total streaming tertinggi.
+
+```{r top10-lagu}
+# Mengambil 10 lagu dengan streams terbanyak
+top10 <- head(
+  spotify[
+    order(spotify$streams, decreasing = TRUE),
+    c("track_name", "artist.s._name", "released_year", "streams")
+  ],
+  10
+)
 top10
 ```
 
 Rata-rata streams lebih tinggi pada lagu Major dan lagu satu artis. Ini hanya gambaran deskriptif, bukan hubungan sebab akibat.
 
-# Outlier Detection
+---
 
-## 4.1 Deteksi dengan IQR
-Nilai disebut outlier jika berada di bawah Q1 - 1,5 x IQR atau di atas Q3 + 1,5 x IQR. Metode ini dipilih karena tidak mengharuskan data berdistribusi normal.
+# 4. Outlier Detection (Deteksi dan Penanganan Outlier)
 
-```{r}
+## 4.1 Deteksi Outlier dengan Metode IQR
+
+Nilai disebut outlier jika berada di bawah `Q1 - 1,5 × IQR` atau di atas `Q3 + 1,5 × IQR`. Metode ini dipilih karena tidak mengharuskan data berdistribusi normal.
+
+Chunk ini mendefinisikan fungsi `cek_outlier()` dan menghitung kuartil, batas bawah/atas, jumlah, serta persentase outlier untuk seluruh variabel numerik.
+
+```{r deteksi-outlier-iqr}
+# Fungsi deteksi outlier berbasis aturan 1.5 x IQR
 cek_outlier <- function(x) {
   q <- quantile(x, c(0.25, 0.75), na.rm = TRUE)
   batas_bawah <- q[[1]] - 1.5 * (q[[2]] - q[[1]])
   batas_atas  <- q[[2]] + 1.5 * (q[[2]] - q[[1]])
   jumlah <- sum(x < batas_bawah | x > batas_atas, na.rm = TRUE)
-  c(Q1 = q[[1]], Q3 = q[[2]], IQR = q[[2]] - q[[1]],
-    batas_bawah = batas_bawah, batas_atas = batas_atas,
+  c(
+    Q1             = q[[1]],
+    Q3             = q[[2]],
+    IQR            = q[[2]] - q[[1]],
+    batas_bawah    = batas_bawah,
+    batas_atas     = batas_atas,
     jumlah_outlier = jumlah,
-    persen = jumlah / sum(!is.na(x)) * 100)
+    persen         = jumlah / sum(!is.na(x)) * 100
+  )
 }
 
+# Hitung outlier tiap variabel numerik dan urutkan dari jumlah terbanyak
 tabel_outlier <- as.data.frame(t(sapply(spotify[, var_numerik], cek_outlier)))
-format(round(tabel_outlier[order(-tabel_outlier$jumlah_outlier), ], 2),
-       big.mark = ",", scientific = FALSE)
+format(
+  round(tabel_outlier[order(-tabel_outlier$jumlah_outlier), ], 2),
+  big.mark = ",",
+  scientific = FALSE
+)
 ```
 
 Outlier terbanyak ada pada `in_deezer_playlists` (154; 16,19%), sedangkan `valence_.` dan `acousticness_.` tidak memiliki outlier. Pada `instrumentalness_.` IQR bernilai 0, sehingga semua nilai di atas 0 terhitung outlier.
 
-## 4.2 Boxplot
-Titik di luar garis whisker menunjukkan outlier.
+## 4.2 Visualisasi Outlier dengan Boxplot
 
-```{r, fig.width=10, fig.height=12}
+Titik di luar garis whisker menunjukkan nilai outlier.
+
+Chunk ini menampilkan boxplot dalam grid 6×3 untuk memvisualisasikan sebaran dan titik-titik outlier pada seluruh 17 variabel numerik.
+
+```{r plot-boxplot-outlier, fig.width=10, fig.height=12}
+# Menampilkan boxplot untuk seluruh variabel numerik
 op <- par(mfrow = c(6, 3), mar = c(2, 4, 3, 1))
 for (v in var_numerik) {
   boxplot(spotify[[v]], main = v, col = "grey80")
@@ -260,30 +432,39 @@ for (v in var_numerik) {
 par(op)
 ```
 
-## 4.3 Perlakuan outlier
+## 4.3 Perlakuan Outlier dan Transformasi Logaritmik
+
 Outlier dipertahankan karena merupakan nilai yang masuk akal (misalnya lagu yang sangat populer), bukan kesalahan input. Menghapusnya akan menghilangkan lagu yang paling penting untuk dianalisis.
 
-Variabel jumlah yang sangat miring ditransformasi dengan `log1p()`, yaitu log(1 + x), agar pengaruh nilai ekstrem berkurang dan nilai 0 tetap bisa dihitung. Hasilnya disimpan di `spotify_log` sehingga data asli tidak berubah. Variabel persentase audio dan `bpm` dibiarkan karena rentangnya terbatas dan satuan aslinya lebih mudah dibaca.
+Variabel jumlah yang sangat miring ditransformasi dengan `log1p()`, yaitu `log(1 + x)`, agar pengaruh nilai ekstrem berkurang dan nilai 0 tetap bisa dihitung. Hasilnya disimpan di `spotify_log` sehingga data asli tidak berubah. Variabel persentase audio dan `bpm` dibiarkan karena rentangnya terbatas dan satuan aslinya lebih mudah dibaca.
 
-```{r}
-var_log <- c("streams", "in_spotify_playlists", "in_spotify_charts",
-             "in_apple_playlists", "in_deezer_playlists",
-             "in_deezer_charts", "in_shazam_charts")
+Chunk ini menerapkan transformasi `log1p()` pada 7 variabel hitungan (`var_log`) dan menyimpannya ke data frame baru `spotify_log`.
 
+```{r transformasi-log1p}
+var_log <- c(
+  "streams", "in_spotify_playlists", "in_spotify_charts",
+  "in_apple_playlists", "in_deezer_playlists",
+  "in_deezer_charts", "in_shazam_charts"
+)
+
+# Membuat salinan data lalu menerapkan transformasi log(1 + x)
 spotify_log <- spotify
 spotify_log[var_log] <- log1p(spotify[var_log])
 ```
 
-Perbandingan sebelum dan sesudah transformasi:
+Chunk ini membandingkan jumlah outlier pada variabel `var_log` sebelum dan sesudah transformasi `log1p()`.
 
-```{r}
+```{r perbandingan-outlier-log}
 data.frame(
   sebelum = sapply(spotify[var_log], function(x) cek_outlier(x)[["jumlah_outlier"]]),
   sesudah = sapply(spotify_log[var_log], function(x) cek_outlier(x)[["jumlah_outlier"]])
 )
 ```
 
-```{r, fig.width=10, fig.height=6}
+Chunk ini memvisualisasikan perbandingan histogram `streams` dan `in_spotify_playlists` sebelum (skala asli) dan sesudah transformasi logaritmik.
+
+```{r plot-perbandingan-log, fig.width=10, fig.height=6}
+# Grid 2x2: membandingkan distribusi sebelum dan sesudah log1p()
 op <- par(mfrow = c(2, 2))
 for (v in c("streams", "in_spotify_playlists")) {
   hist(spotify[[v]], main = paste(v, "(asli)"), xlab = v, col = "grey80")
@@ -293,5 +474,3 @@ par(op)
 ```
 
 Setelah transformasi, jumlah outlier turun tajam, misalnya `streams` dari 74 menjadi 4. `in_deezer_charts` masih memiliki 50 outlier karena sebagian besar nilainya 0.
-
-
