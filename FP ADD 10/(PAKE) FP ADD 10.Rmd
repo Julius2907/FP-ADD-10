@@ -293,4 +293,8 @@ par(op)
 
 Setelah transformasi, jumlah outlier turun tajam, misalnya `streams` dari 74 menjadi 4. `in_deezer_charts` masih memiliki 50 outlier karena sebagian besar nilainya 0.
 
+#analisis lanjutan
+```{r}
+
+```
 
