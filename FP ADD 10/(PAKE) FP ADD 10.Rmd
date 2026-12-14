@@ -82,6 +82,215 @@ write.csv(spotify, "spotify_clean.csv",
           row.names = FALSE, na = "", fileEncoding = "UTF-8")
 ```
 
+# Descriptive Analysis
 
+## 3.1 Kelompok variabel
+Variabel numerik dipisahkan karena diringkas dengan cara berbeda dari kategori. Kolom tanggal rilis diperlakukan sebagai penanda waktu.
+
+```{r}
+var_numerik <- c("artist_count", "streams",
+                 "in_spotify_playlists", "in_spotify_charts",
+                 "in_apple_playlists", "in_apple_charts",
+                 "in_deezer_playlists", "in_deezer_charts",
+                 "in_shazam_charts", "bpm",
+                 "danceability_.", "valence_.", "energy_.", "acousticness_.",
+                 "instrumentalness_.", "liveness_.", "speechiness_.")
+```
+
+## 3.2 Statistik deskriptif
+Mean, median, dan modus untuk pemusatan; range, varians, dan SD untuk penyebaran. `na.rm = TRUE` mengabaikan NA, dan `modus()` dibuat sendiri karena R tidak menyediakannya.
+
+```{r}
+modus <- function(x) {
+  x <- x[!is.na(x)]
+  nilai <- unique(x)
+  nilai[which.max(tabulate(match(x, nilai)))]   # jika seri, diambil yang muncul pertama
+}
+
+ringkas <- function(x) {
+  c(n        = sum(!is.na(x)),
+    mean     = mean(x, na.rm = TRUE),
+    median   = median(x, na.rm = TRUE),
+    modus    = modus(x),
+    min      = min(x, na.rm = TRUE),
+    max      = max(x, na.rm = TRUE),
+    range    = diff(range(x, na.rm = TRUE)),
+    varians  = var(x, na.rm = TRUE),
+    sd       = sd(x, na.rm = TRUE))
+}
+
+statistik <- t(sapply(spotify[, var_numerik], ringkas))
+format(round(as.data.frame(statistik), 2), big.mark = ",", scientific = FALSE)
+```
+
+```{r}
+summary(spotify[, var_numerik])
+sapply(spotify[, var_numerik], IQR, na.rm = TRUE)
+```
+
+Mean `streams` (513,7 juta) jauh di atas median (289,2 juta), sehingga sebarannya miring ke kanan. Modus `streams` tidak perlu ditafsirkan karena nilainya hampir selalu unik.
+
+## 3.3 Distribusi numerik
+Histogram menunjukkan bentuk sebaran (merah: mean, biru: median).
+
+```{r, fig.width=10, fig.height=7}
+var_plot <- c("streams", "in_spotify_playlists", "bpm",
+              "danceability_.", "valence_.", "energy_.",
+              "acousticness_.", "liveness_.", "speechiness_.")
+
+op <- par(mfrow = c(3, 3), mar = c(4, 4, 3, 1))
+for (v in var_plot) {
+  hist(spotify[[v]], main = paste("Distribusi", v), xlab = v,
+       ylab = "Frekuensi", col = "grey80", border = "white")
+  abline(v = mean(spotify[[v]], na.rm = TRUE), col = "red", lwd = 2)
+  abline(v = median(spotify[[v]], na.rm = TRUE), col = "blue", lwd = 2, lty = 2)
+}
+par(op)
+```
+
+`streams`, playlist, `acousticness_.`, `liveness_.`, dan `speechiness_.` miring ke kanan. `valence_.` hampir simetris.
+
+## 3.4 Distribusi kategorik
+Frekuensi absolut, relatif, dan kumulatif digabung dalam satu fungsi.
+
+```{r}
+tabel_frekuensi <- function(x) {
+  f <- table(x)
+  data.frame(kategori          = names(f),
+             absolut           = as.vector(f),
+             relatif_persen    = round(as.vector(prop.table(f)) * 100, 2),
+             kumulatif         = cumsum(as.vector(f)),
+             kumulatif_persen  = round(cumsum(as.vector(prop.table(f))) * 100, 2))
+}
+
+tabel_frekuensi(spotify$key)
+tabel_frekuensi(spotify$mode)
+tabel_frekuensi(spotify$artist_count)
+tabel_frekuensi(spotify$released_month)
+```
+
+```{r, fig.width=10, fig.height=8}
+op <- par(mfrow = c(2, 2), mar = c(5, 4, 3, 1))
+
+barplot(sort(table(spotify$key), decreasing = TRUE), las = 2,
+        main = "Jumlah lagu per key", ylab = "Frekuensi", col = "steelblue")
+
+f_mode <- table(spotify$mode)
+pie(f_mode, main = "Proporsi mode",
+    labels = paste0(names(f_mode), " (", round(prop.table(f_mode) * 100, 1), "%)"),
+    col = c("steelblue", "grey80"))
+
+barplot(table(spotify$artist_count), main = "Jumlah artis per lagu",
+        xlab = "Jumlah artis", ylab = "Frekuensi", col = "steelblue")
+
+barplot(table(factor(spotify$released_month, levels = 1:12, labels = month.abb)),
+        las = 2, main = "Bulan rilis", ylab = "Frekuensi", col = "steelblue")
+
+par(op)
+```
+
+```{r}
+periode <- cut(spotify$released_year,
+               breaks = c(-Inf, 1999, 2009, 2019, 2021, 2022, 2023),
+               labels = c("<2000", "2000-2009", "2010-2019", "2020-2021", "2022", "2023"))
+
+tabel_frekuensi(periode)
+barplot(table(periode), main = "Jumlah lagu per periode rilis",
+        ylab = "Frekuensi", col = "steelblue")
+```
+
+Key terbanyak C# (12,62%), mode Major 57,73%, lagu satu artis 61,51%, dan rilisan 2022 42,06%.
+
+## 3.5 Pola awal
+`aggregate()` merangkum streams per kelompok, seperti PivotTable.
+
+```{r}
+agregasi <- function(rumus) {
+  aggregate(rumus, data = spotify,
+            FUN = function(x) c(count = length(x), sum = sum(x), avg = mean(x),
+                                median = median(x), min = min(x), max = max(x)))
+}
+
+agregasi(streams ~ mode)
+agregasi(streams ~ artist_count)
+agregasi(streams ~ released_month)
+```
+
+```{r}
+top10 <- head(spotify[order(spotify$streams, decreasing = TRUE),
+                      c("track_name", "artist.s._name", "released_year", "streams")], 10)
+top10
+```
+
+Rata-rata streams lebih tinggi pada lagu Major dan lagu satu artis. Ini hanya gambaran deskriptif, bukan hubungan sebab akibat.
+
+# Outlier Detection
+
+## 4.1 Deteksi dengan IQR
+Nilai disebut outlier jika berada di bawah Q1 - 1,5 x IQR atau di atas Q3 + 1,5 x IQR. Metode ini dipilih karena tidak mengharuskan data berdistribusi normal.
+
+```{r}
+cek_outlier <- function(x) {
+  q <- quantile(x, c(0.25, 0.75), na.rm = TRUE)
+  batas_bawah <- q[[1]] - 1.5 * (q[[2]] - q[[1]])
+  batas_atas  <- q[[2]] + 1.5 * (q[[2]] - q[[1]])
+  jumlah <- sum(x < batas_bawah | x > batas_atas, na.rm = TRUE)
+  c(Q1 = q[[1]], Q3 = q[[2]], IQR = q[[2]] - q[[1]],
+    batas_bawah = batas_bawah, batas_atas = batas_atas,
+    jumlah_outlier = jumlah,
+    persen = jumlah / sum(!is.na(x)) * 100)
+}
+
+tabel_outlier <- as.data.frame(t(sapply(spotify[, var_numerik], cek_outlier)))
+format(round(tabel_outlier[order(-tabel_outlier$jumlah_outlier), ], 2),
+       big.mark = ",", scientific = FALSE)
+```
+
+Outlier terbanyak ada pada `in_deezer_playlists` (154; 16,19%), sedangkan `valence_.` dan `acousticness_.` tidak memiliki outlier. Pada `instrumentalness_.` IQR bernilai 0, sehingga semua nilai di atas 0 terhitung outlier.
+
+## 4.2 Boxplot
+Titik di luar garis whisker menunjukkan outlier.
+
+```{r, fig.width=10, fig.height=12}
+op <- par(mfrow = c(6, 3), mar = c(2, 4, 3, 1))
+for (v in var_numerik) {
+  boxplot(spotify[[v]], main = v, col = "grey80")
+}
+par(op)
+```
+
+## 4.3 Perlakuan outlier
+Outlier dipertahankan karena merupakan nilai yang masuk akal (misalnya lagu yang sangat populer), bukan kesalahan input. Menghapusnya akan menghilangkan lagu yang paling penting untuk dianalisis.
+
+Variabel jumlah yang sangat miring ditransformasi dengan `log1p()`, yaitu log(1 + x), agar pengaruh nilai ekstrem berkurang dan nilai 0 tetap bisa dihitung. Hasilnya disimpan di `spotify_log` sehingga data asli tidak berubah. Variabel persentase audio dan `bpm` dibiarkan karena rentangnya terbatas dan satuan aslinya lebih mudah dibaca.
+
+```{r}
+var_log <- c("streams", "in_spotify_playlists", "in_spotify_charts",
+             "in_apple_playlists", "in_deezer_playlists",
+             "in_deezer_charts", "in_shazam_charts")
+
+spotify_log <- spotify
+spotify_log[var_log] <- log1p(spotify[var_log])
+```
+
+Perbandingan sebelum dan sesudah transformasi:
+
+```{r}
+data.frame(
+  sebelum = sapply(spotify[var_log], function(x) cek_outlier(x)[["jumlah_outlier"]]),
+  sesudah = sapply(spotify_log[var_log], function(x) cek_outlier(x)[["jumlah_outlier"]])
+)
+```
+
+```{r, fig.width=10, fig.height=6}
+op <- par(mfrow = c(2, 2))
+for (v in c("streams", "in_spotify_playlists")) {
+  hist(spotify[[v]], main = paste(v, "(asli)"), xlab = v, col = "grey80")
+  hist(spotify_log[[v]], main = paste(v, "(log)"), xlab = paste("log", v), col = "steelblue")
+}
+par(op)
+```
+
+Setelah transformasi, jumlah outlier turun tajam, misalnya `streams` dari 74 menjadi 4. `in_deezer_charts` masih memiliki 50 outlier karena sebagian besar nilainya 0.
 
 
