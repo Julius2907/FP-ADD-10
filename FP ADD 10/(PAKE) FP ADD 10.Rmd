@@ -474,3 +474,62 @@ par(op)
 ```
 
 Setelah transformasi, jumlah outlier turun tajam, misalnya `streams` dari 74 menjadi 4. `in_deezer_charts` masih memiliki 50 outlier karena sebagian besar nilainya 0.
+
+# 5. Analisis lanjutan
+
+```{r}
+# Analisis Lanjutan: Regression
+spotify <- read.csv("spotify_clean.csv", encoding = "latin1")
+stopifnot(nrow(spotify) == 951)   # pastikan semua baris terbaca
+
+audio <- c("danceability_.", "valence_.", "energy_.", "acousticness_.",
+           "instrumentalness_.", "liveness_.", "speechiness_.")
+```
+
+
+```{r}
+# ---- Model 1: regresi logistik (mode vs fitur audio) ----
+spotify$major <- ifelse(spotify$mode == "Major", 1, 0)
+model_mode <- glm(reformulate(audio, "major"), data = spotify, family = binomial)
+summary(model_mode)
+
+exp(coef(model_mode))                                        # odds ratio
+1 - model_mode$deviance / model_mode$null.deviance           # pseudo R2 McFadden
+pchisq(model_mode$null.deviance - model_mode$deviance,
+       model_mode$df.null - model_mode$df.residual,
+       lower.tail = FALSE)                                   # p-value model
+mean((fitted(model_mode) > 0.5) == spotify$major)            # akurasi
+mean(spotify$major)                                          # baseline: semua Major
+
+```
+
+
+```{r}
+# ---- Model 2: regresi linear berganda (faktor streams) ----
+data_str <- subset(spotify, !is.na(streams))
+data_str$log_streams <- log(data_str$streams)
+data_str$log_spotify <- log1p(data_str$in_spotify_playlists)
+data_str$log_apple   <- log1p(data_str$in_apple_playlists)
+
+prediktor <- c("log_spotify", "log_apple", audio,
+               "bpm", "artist_count", "released_year", "major")
+model_streams <- lm(reformulate(prediktor, "log_streams"), data = data_str)
+summary(model_streams)
+```
+```{r}
+# Multikolinearitas (VIF)
+sapply(prediktor, function(v) {
+  r2 <- summary(lm(reformulate(setdiff(prediktor, v), v), data = data_str))$r.squared
+  1 / (1 - r2)
+})
+```
+
+
+```{r}
+# Uji asumsi residual
+par(mfrow = c(1, 2))
+plot(model_streams, which = 1)
+plot(model_streams, which = 2)
+```
+
+
