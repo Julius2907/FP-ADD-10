@@ -82,6 +82,7 @@ write.csv(spotify, "spotify_clean.csv",
           row.names = FALSE, na = "", fileEncoding = "UTF-8")
 ```
 
+===================================================================================================
 # Descriptive Analysis
 
 ## 3.1 Kelompok variabel
