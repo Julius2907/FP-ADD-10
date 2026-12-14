@@ -3,3 +3,85 @@ title: "(PAKE) FP ADD 10"
 output: html_document
 ---
 
+
+```{r}
+spotify <- read.csv("spotify.csv",
+                    encoding = "latin1",
+                    na.strings = c("", " ", "NA"),
+                    stringsAsFactors = FALSE)
+```
+
+
+# eksplorasi
+```{r}
+dim(spotify)        # 953 baris, 24 kolom
+str(spotify)
+head(spotify)
+```
+# Ringkasan Data
+```{r}
+summary(spotify)
+```
+# Perbaikan tipe data
+```{r}
+kolom_angka <- c("streams", "in_deezer_playlists", "in_shazam_charts")
+
+for (k in kolom_angka) {
+  spotify[[k]] <- suppressWarnings(as.numeric(gsub(",", "", spotify[[k]])))
+}
+
+str(spotify[, kolom_angka])
+```
+# Cek missing value
+```{r}
+colSums(is.na(spotify))
+```
+# Penanganan missing value
+```{r}
+spotify$key[is.na(spotify$key)] <- "Unknown"
+
+colSums(is.na(spotify))
+# Hasil yang diharapkan: streams = 1, in_shazam_charts = 50, lainnya 0
+table(spotify$key)   # "Unknown" = 95
+```
+#Cek duplikat sama persis di semua baris
+
+```{r}
+sum(duplicated(spotify))   # 0 (tidak ada baris yang identik penuh)
+
+kunci   <- c("track_name", "artist.s._name")
+dup_idx <- duplicated(spotify[, kunci]) | duplicated(spotify[, kunci], fromLast = TRUE)
+spotify[dup_idx, c(kunci, "streams", "bpm", "key", "mode", "in_spotify_playlists")]
+```
+# Hapus duplikat
+```{r}
+judul_dup <- c("About Damn Time", "SNAP")
+
+# Penanda urutan baris asli supaya urutan data tidak berubah
+spotify$baris <- seq_len(nrow(spotify))
+
+kandidat <- spotify[spotify$track_name %in% judul_dup, ]
+kandidat <- kandidat[order(kandidat$track_name, -kandidat$in_spotify_playlists), ]
+hapus_baris <- kandidat$baris[duplicated(kandidat[, kunci])]
+
+spotify <- spotify[!(spotify$baris %in% hapus_baris), ]
+spotify$baris <- NULL
+
+nrow(spotify)   # 951 baris (953 - 2)
+```
+# Validasi akhir
+```{r}
+dim(spotify)                 # 951 baris, 24 kolom
+colSums(is.na(spotify))      # streams = 1, in_shazam_charts = 50, lainnya 0
+table(spotify$key)           # "Unknown" = 94 (1 baris SNAP yang key-nya kosong ikut terhapus sebagai duplikat)
+str(spotify)
+```
+# Simpan hasil
+```{r}
+write.csv(spotify, "spotify_clean.csv",
+          row.names = FALSE, na = "", fileEncoding = "UTF-8")
+```
+
+
+
+
